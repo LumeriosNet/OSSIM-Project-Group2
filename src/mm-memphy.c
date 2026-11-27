@@ -206,7 +206,7 @@ int MEMPHY_dump(struct memphy_struct *mp)
 
 int MEMPHY_put_freefp(struct memphy_struct *mp, addr_t fpn)
 {
-      struct framephy_struct *fp = mp->used_fp_list;
+   struct framephy_struct *fp = mp->used_fp_list;
    struct framephy_struct *prev = NULL;
 
    while (fp != NULL && fp->fpn != fpn)

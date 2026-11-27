@@ -13,6 +13,7 @@
 #include "libmem.h"
 #include "queue.h"
 #include <stdlib.h>
+
 #include <stdio.h>
 #include <pthread.h>
 #ifdef MM64
@@ -24,76 +25,71 @@
 //typedef char BYTE;
 extern pthread_mutex_t queue_lock;
 
-int
-__sys_memmap (struct krnl_t *krnl, uint32_t pid, struct sc_regs *regs)
+int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
 {
-  int memop = regs->a1;
-  BYTE value;
-  struct pcb_t *caller = NULL;
-  struct queue_t *running_list;
-  int i;
+   int memop = regs->a1;
+   BYTE value;
+   struct pcb_t *caller = NULL;
+   struct queue_t *running_list;
+   int i;
 
-  if (krnl == NULL || regs == NULL)
-    return -1;
-  /* 
-   * TODO THIS DUMMY CREATE EMPTY PROC TO AVOID COMPILER NOTIFY 
-   *      need to be eliminated
-   */
+   if (krnl == NULL || regs == NULL)
+      return -1;
+   /* 
+    * TODO THIS DUMMY CREATE EMPTY PROC TO AVOID COMPILER NOTIFY 
+    *      need to be eliminated
+	*/
 
-  /*
-   * @bksysnet: Please note in the dual spacing design
-   *            syscall implementations are in kernel space.
-   */
+   /*
+    * @bksysnet: Please note in the dual spacing design
+    *            syscall implementations are in kernel space.
+    */
 
-  /* TODO: Traverse proclist to terminate the proc
-   *       stcmp to check the process match proc_name
-   */
-  /* Reuse queue_lock to protect running_list */
-  pthread_mutex_lock (&queue_lock);
-  running_list = krnl->running_list;
-  if (running_list != NULL)
-  {
-    for (i = 0; i < running_list->size; i++)
-	  {
-	    if (running_list->proc[i] != NULL && running_list->proc[i]->pid == pid)
-	    {
-	      caller = running_list->proc[i];
-	      break;
-	    }
-	  }
-  }
-  pthread_mutex_unlock (&queue_lock);
+   /* TODO: Traverse proclist to terminate the proc
+    *       stcmp to check the process match proc_name
+    */
+   /* Reuse queue_lock to protect running_list */
+   pthread_mutex_lock(&queue_lock);
+   running_list = krnl->running_list;
+   if (running_list != NULL) {
+      for (i = 0; i < running_list->size; i++) {
+         if (running_list->proc[i] != NULL && running_list->proc[i]->pid == pid) {
+            caller = running_list->proc[i];
+            break;
+         }
+      }
+   }
+   pthread_mutex_unlock(&queue_lock);
 
-  if (caller == NULL)
-    return -1;
+   if (caller == NULL)
+      return -1;
 
-  /* TODO Maching and marking the process */
-  /* user process are not allowed to access directly pcb in kernel space of syscall */
-  //....
+    /* TODO Maching and marking the process */
+    /* user process are not allowed to access directly pcb in kernel space of syscall */
+    //....
 
-  switch (memop)
-    {
-    case SYSMEM_MAP_OP:
-      /* Reserved process case */
-      vmap_pgd_memset (caller, regs->a2, regs->a3);
-      break;
-    case SYSMEM_INC_OP:
-      inc_vma_limit (caller, regs->a2, regs->a3);
-      break;
-    case SYSMEM_SWP_OP:
-      __mm_swap_page (caller, regs->a2, regs->a3);
-      break;
-    case SYSMEM_IO_READ:
-      MEMPHY_read (krnl->mram, regs->a2, &value);
-      regs->a3 = value;
-      break;
-    case SYSMEM_IO_WRITE:
-      MEMPHY_write (krnl->mram, regs->a2, regs->a3);
-      break;
-    default:
-      printf ("Memop code: %d\n", memop);
-      break;
-    }
-
-  return 0;
+   switch (memop) {
+   case SYSMEM_MAP_OP:
+            /* Reserved process case*/
+			vmap_pgd_memset(caller, regs->a2, regs->a3);
+            break;
+   case SYSMEM_INC_OP:
+            inc_vma_limit(caller, regs->a2, regs->a3);
+            break;
+   case SYSMEM_SWP_OP:
+            __mm_swap_page(caller, regs->a2, regs->a3);
+            break;
+   case SYSMEM_IO_READ:
+            MEMPHY_read(krnl->mram, regs->a2, &value);
+            regs->a3 = value;
+            break;
+   case SYSMEM_IO_WRITE:
+            MEMPHY_write(krnl->mram, regs->a2, regs->a3);
+            break;
+   default:
+            printf("Memop code: %d\n", memop);
+            break;
+   }
+   
+   return 0;
 }

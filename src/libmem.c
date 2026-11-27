@@ -110,7 +110,7 @@ int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *allo
     currg->rg_end = rgnode.rg_end;
     /* Mark region as user-space for isolation */
     currg->mode_bit = 1;
-
+ 
     *alloc_addr = rgnode.rg_start;
 
     pthread_mutex_unlock(&mmvm_lock);
@@ -145,6 +145,7 @@ int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *allo
 
   pthread_mutex_unlock(&mmvm_lock);
   return 0;
+
 }
 
 /*__free - remove a region memory
@@ -181,7 +182,6 @@ int __free(struct pcb_t *caller, int vmaid, int rgid)
     pthread_mutex_unlock(&mmvm_lock);
     return -1;
   }
-
   struct vm_rg_struct *freerg_node = malloc(sizeof(struct vm_rg_struct));
   if (freerg_node == NULL)
   {
@@ -217,7 +217,7 @@ int __free(struct pcb_t *caller, int vmaid, int rgid)
  */
 int liballoc(struct pcb_t *proc, addr_t size, uint32_t reg_index)
 {
-  addr_t addr;
+  addr_t  addr;
   int val = __alloc(proc, 0, reg_index, size, &addr);
   if (val == -1)
   {
@@ -238,6 +238,7 @@ int liballoc(struct pcb_t *proc, addr_t size, uint32_t reg_index)
  *@size: allocated size
  *@reg_index: memory region ID (used to identify variable in symbole table)
  */
+
 int libfree(struct pcb_t *proc, uint32_t reg_index)
 {
   int val = __free(proc, 0, reg_index);
@@ -245,7 +246,7 @@ int libfree(struct pcb_t *proc, uint32_t reg_index)
   {
     return -1;
   }
-  printf("%s:%d\n", __func__, __LINE__);
+printf("%s:%d\n",__func__,__LINE__);
 #ifdef IODUMP
   /* TODO dump IO content (if needed) */
 #ifdef PAGETBL_DUMP
@@ -283,7 +284,6 @@ int pg_getpage(struct mm_struct *mm, int pgn, int *fpn, struct pcb_t *caller)
       return -1;
     if (swpfpn >= (addr_t)swp->maxsz / PAGING_CUR_PAGESZ)
       return -1;
-
     addr_t vicfpn;
     struct pgn_t *pg;
     int ret = MEMPHY_get_freefp(ram, &vicfpn);
@@ -372,7 +372,7 @@ int pg_getpage(struct mm_struct *mm, int pgn, int *fpn, struct pcb_t *caller)
     return 0;
   }
 
-  *fpn = PAGING_FPN(pte_get_entry(caller->mm, pgn, caller));
+  *fpn = PAGING_FPN(pte_get_entry(caller->mm,pgn, caller));
 
   return 0;
 }
@@ -479,11 +479,11 @@ int __read(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE *data)
 int libread(
     struct pcb_t *proc, // Process executing the instruction
     uint32_t source,    // Index of source register
-    addr_t offset,      // Source address = [source] + [offset]
-    uint32_t *destination)
+    addr_t offset,    // Source address = [source] + [offset]
+    uint32_t* destination)
 {
   BYTE data = 0;
-  printf("%s:%d\n", __func__, __LINE__);
+printf("%s:%d\n",__func__,__LINE__);
   int val = __read(proc, 0, source, offset, &data);
 
   if (val == 0 && destination != NULL)
@@ -512,8 +512,8 @@ int __write(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE value
     return -1;
 
   pthread_mutex_lock(&mmvm_lock);
-
   struct vm_rg_struct *currg = get_symrg_byid(caller->mm, rgid);
+
   struct vm_area_struct *cur_vma = get_vma_by_num(caller->mm, vmaid);
 
   if (currg == NULL || cur_vma == NULL || currg->vmaid != vmaid ||
@@ -553,12 +553,14 @@ int libwrite(
   return val;
 }
 
+
 /*libkmem_malloc- alloc region memory in kmem
  *@caller: caller
  *@rgid: memory region ID (used to identify variable in symbole table)
  *@size: memory size
  */
-int libkmem_malloc(struct pcb_t *caller, uint32_t size, uint32_t reg_index)
+
+int libkmem_malloc(struct pcb_t * caller, uint32_t size, uint32_t reg_index)
 {
   addr_t addr;
   if (caller == NULL || size == 0 || reg_index >= 10 || reg_index >= PAGING_MAX_SYMTBL_SZ)
@@ -574,6 +576,7 @@ int libkmem_malloc(struct pcb_t *caller, uint32_t size, uint32_t reg_index)
   caller->regs[reg_index] = addr;
   return 0;
 }
+
 
 /*kmalloc - alloc region memory in kmem
  *@caller: caller
@@ -654,7 +657,10 @@ addr_t __kmalloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t 
 
   pthread_mutex_unlock(&kmm_lock);
   return 0;
+
 }
+
+
 
 /*libmem_dma_memcpy - DMA memcpy
  *@caller: caller
@@ -663,8 +669,8 @@ addr_t __kmalloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t 
  *@offset: memory offset
  *@size: copied data size
  */
-int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst,
-                      uint32_t offset, uint32_t size) {
+int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst, uint32_t offset, uint32_t size)
+{
   if (caller == NULL)
     return -1;
 
@@ -687,6 +693,7 @@ int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst,
   submit_dma_request(caller, src_addr, dst_addr, (uint64_t)size);
   return 0;
 }
+
 
 int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t destination, uint32_t offset, uint32_t size)
 {
@@ -765,6 +772,7 @@ int libkmem_copy_to_user(struct pcb_t *caller, uint32_t source, uint32_t destina
 
   return 0;
 }
+
 
 /*__read_kernel_mem - read value in kernel region memory
  *@caller: caller
@@ -846,6 +854,7 @@ int __read_user_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BY
   return __read(caller, vmaid, rgid, offset, data);
 }
 
+
 /*__write_user_mem - write a user region memory
  *@caller: caller
  *@vmaid: ID vm area to alloc memory region
@@ -857,6 +866,7 @@ int __write_user_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, B
 {
   return __write(caller, vmaid, rgid, offset, value);
 }
+
 
 /*free_pcb_memphy - collect all memphy of pcb
  *@caller: caller
@@ -891,6 +901,7 @@ int free_pcb_memph(struct pcb_t *caller)
   pthread_mutex_unlock(&mmvm_lock);
   return 0;
 }
+
 
 /*find_victim_page - find victim page
  *@caller: caller

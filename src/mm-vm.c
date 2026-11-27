@@ -39,7 +39,6 @@ struct vm_area_struct *get_vma_by_num(struct mm_struct *mm, int vmaid)
     pvma = pvma->vm_next;
     if (pvma == NULL)
       return NULL;
-
     vmait = pvma->vm_id;
   }
 
@@ -149,7 +148,7 @@ int inc_vma_limit(struct pcb_t *caller, int vmaid, addr_t inc_sz)
   /* 
    * TODO Validate overlap of obtained region 
    *if (validate_overlap_vm_area(caller, vmaid, area->rg_start, area->rg_end) < 0)
-   *   return -1;  //Overlap and failed allocation 
+   *   return -1;  //Overlap and failed allocation
    */
 
   /* TODO: Obtain the new vm area based on vmaid */

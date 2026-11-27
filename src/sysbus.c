@@ -124,6 +124,7 @@ extern "C" {
  */
 int dpi_bank_read32_legacy(long long offset) {
     uint8_t data[4] = {0};
+
     void* src = NULL;
 
     /* Direct access to OS physical RAM if mapped */
@@ -138,7 +139,7 @@ int dpi_bank_read32_legacy(long long offset) {
         memcpy(&data, src, 4);
     }
 
-    return *((uint32_t*)data);
+    return  *((uint32_t*)data);
 }
 
 /**
@@ -156,7 +157,7 @@ int dpi_bank_write32_legacy(long long offset, int value) {
     }
 
     if (dst != NULL) {
-        memcpy(dst, &value, 4);
+        memcpy(dst,  &value, 4);
     }
        
     return 0;
