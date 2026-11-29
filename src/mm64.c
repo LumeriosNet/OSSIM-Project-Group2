@@ -294,11 +294,11 @@ addr_t vmap_page_range(struct pcb_t *caller,           // process call
        pgit++, fpit = fpit->fp_next) {
     if (pte_set_fpn(mm, pgn + pgit, fpit->fpn, caller) != 0) // point the page
       return 1;
+    enlist_pgn_node(&caller->mm->fifo_pgn, pgn + pgit);
   }
 
   /* Tracking for later page replacement activities (if needed)
    * Enqueue new usage page */
-  //enlist_pgn_node(&caller->krnl->mm->fifo_pgn, pgn64 + pgit);
 
   return 0;
 }

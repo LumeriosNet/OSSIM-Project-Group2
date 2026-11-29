@@ -97,8 +97,14 @@ extern "C" {
 /* Extract SWAPTYPE */
 #define PAGING_PTE_SWPTYP(pte)  GETVAL(pte, PAGING_PTE_SWPTYP_MASK, PAGING_PTE_SWPTYP_LOBIT)
 
+#ifdef MM64
+#define PAGING_CUR_PAGESZ PAGING64_PAGESZ
+#else
+#define PAGING_CUR_PAGESZ PAGING_PAGESZ
+#endif
+
 /* Physical address from FPN and offset */
-#define PAGING_ADDR_PHYS(fpn, off) (((addr_t)(fpn) << PAGING_ADDR_FPN_LOBIT) + (off))
+#define PAGING_ADDR_PHYS(fpn, off) (((addr_t)(fpn) * PAGING_CUR_PAGESZ) + (off))
 
 /* Memory range operator */
 /* TODO implement the INCLUDE and OVERLAP checking mechanism */
