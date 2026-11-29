@@ -113,13 +113,49 @@
 
 \section{Memory Management: Virtual \& Physical Memory (P2 - Hoàng Long)}
 \subsection{Virtual Memory Areas \& Regions Allocation}
-% TODO: Hoàng Long
+
+Each process has an \texttt{mm\_struct}. Its \texttt{mmap} field points to
+VMAs. The current code creates one VMA for the heap and data area. Each VMA
+stores an address range, \texttt{[vm\_start, vm\_end)}, and a list of freed
+regions in \texttt{vm\_freerg\_list}.
+
+When the CPU runs an \texttt{alloc} instruction, \texttt{\_\_alloc} first
+looks for a large enough freed region. If none is available, it calls
+\texttt{inc\_vma\_limit}, which rounds the size to 4-KiB pages and asks the
+kernel to map RAM frames with Syscall 17 (\texttt{SYSMEM\_INC\_OP}). If there
+are not enough free frames, allocation fails. Swapping happens later, when a
+page is accessed.
+
+The allocated region is stored in \texttt{mm->symrgtbl[rgid]}. Its
+\texttt{mode\_bit} is 1 for user memory and 0 for kernel memory.
 
 \subsection{Physical Memory (RAM/SWAP) \& Page Swapping}
-% TODO: Hoàng Long
 
-\subsection{Memory Allocation Status in Data Segments}
-% TODO: Hoàng Long
+\textbf{Frame management.}
+At startup, \texttt{init\_memphy} calls \texttt{MEMPHY\_format} to make a
+free-frame list for RAM and swap. \texttt{MEMPHY\_get\_freefp} takes a frame
+from this list, and \texttt{MEMPHY\_put\_freefp} returns it. When
+\texttt{vmap\_page\_range} maps a page, it records the frame in the page table
+and adds the page number to \texttt{mm->fifo\_pgn} for page replacement.
+
+\textbf{Swap on page fault.}
+When an accessed page is not in RAM, \texttt{pg\_getpage} checks that it is
+marked as swapped. It then:
+\begin{enumerate}
+  \item It tries to get a free RAM frame. If RAM is full, it chooses the
+        oldest page in \texttt{mm->fifo\_pgn} as the victim.
+  \item It copies the victim to a free swap frame using Syscall 17
+        (\texttt{SYSMEM\_SWP\_OP}) and marks the victim as swapped.
+  \item It copies the requested page into RAM, returns its old swap frame,
+        updates the page table, and adds the page to the FIFO list.
+\end{enumerate}
+
+\subsection{Region Tracking and Process Cleanup}
+
+The fixed-size \texttt{mm->symrgtbl} stores each region's address range and
+\texttt{mode\_bit}. When a process finishes, \texttt{cpu\_routine} calls
+\texttt{free\_pcb\_memph(proc)} to return its RAM and swap frames and free
+its FIFO nodes. It then calls \texttt{free(proc)} to release the PCB.
 
 \section{Kernel Interface, System Calls \& Isolation (P3 - Việt Tùng)}
 \subsection{System Call Implementation \& Dispatch}
@@ -161,17 +197,44 @@ When a system call executes too long time, how does the Operating system detect 
 Considering the impactness of MLQ detailed policies, what is the benefit of each policy?
 \par\noindent\textit{[TODO: Answer here]}
 
-\subsection{Question 4 (p. 17 - Combining Segmentation with Paging — P2)}
+\subsection{Question 4 (p. 17 - Combining Segmentation with Paging - P2)}
 What is the primary motivation for combining segmentation with paging in memory management? How does this hybrid approach address limitations inherent in using either technique alone?
-\par\noindent\textit{[TODO: Answer here]}
+
+Segmentation groups memory by purpose, such as code, data, and stack. Its
+variable-size parts need continuous space, so free gaps can become small and
+hard to reuse (external fragmentation). Paging uses fixed-size pages and
+frames. A page can use any free frame, but page tables use memory and pages do
+not show program purpose.
+
+Combining them keeps logical groups while placing pages in any free frames.
+Our code tracks areas with VMAs and regions and uses five-level page tables
+for translation; it has no separate segmentation step.
 
 \subsection{Question 5 (p. 18 - N-Level Hierarchical Paging — P4)}
 What are the benefits of extending hierarchical paging to N level?
 \par\noindent\textit{[TODO: Answer here]}
 
-\subsection{Question 6 (p. 19 - Paging vs. Contiguous Allocation — P2)}
+\subsection{Question 6 (p. 19 - Paging vs.\ Contiguous Allocation - P2)}
 What are the advantages and disadvantages of paging and contiguous memory allocation?
-\par\noindent\textit{[TODO: Answer here]}
+
+\textbf{Contiguous allocation} is simple to manage and translate because each
+allocation uses one continuous range. Its disadvantage is external
+fragmentation: free gaps can become small and hard to reuse, even when their
+total size is large.
+
+\textbf{Paging advantages:} a virtual page can use any free frame, so RAM does
+not need one large continuous block. Pages can also be swapped one at a time.
+
+\textbf{Paging disadvantages:} page tables use memory, and address translation
+must walk the page table. This project uses five levels. The last partly used
+page can waste space, and allocation fails when no free frame is available.
+
+This project uses 4-KiB pages. Its 2-KiB RAM configuration has no full frame;
+the 4-KiB configuration has one frame.
+
+Each page-table level has 512 64-bit entries and uses 4~KB. Lower levels are
+allocated only when needed. A mapped address path can use five tables
+(20~KB); nearby pages can share tables.
 
 \subsection{Question 7 (p. 25 - Synchronization Absence — P1)}
 What happens if the synchronization is not handled in your Simple OS? Illustrate the problem of your simple OS (assignment outputs) by example if you have any in the added kernel memory operations.
