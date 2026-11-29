@@ -33,21 +33,11 @@ int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
    struct queue_t *running_list;
    int i;
 
-   if (krnl == NULL || regs == NULL)
-      return -1;
-   /* 
-    * TODO THIS DUMMY CREATE EMPTY PROC TO AVOID COMPILER NOTIFY 
-    *      need to be eliminated
-	*/
-
    /*
     * @bksysnet: Please note in the dual spacing design
     *            syscall implementations are in kernel space.
     */
 
-   /* TODO: Traverse proclist to terminate the proc
-    *       stcmp to check the process match proc_name
-    */
    /* Reuse queue_lock to protect running_list */
    pthread_mutex_lock(&queue_lock);
    running_list = krnl->running_list;
