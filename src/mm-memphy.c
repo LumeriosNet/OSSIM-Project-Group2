@@ -135,7 +135,6 @@ int MEMPHY_format(struct memphy_struct *mp, int pagesz)
 
    /* Init head of free framephy list */
    fst = malloc(sizeof(struct framephy_struct));
-
    fst->fpn = iter;
    fst->fp_next = NULL;
    fst->owner = NULL;
@@ -145,7 +144,6 @@ int MEMPHY_format(struct memphy_struct *mp, int pagesz)
    for (iter = 1; iter < numfp; iter++)
    {
       newfst = malloc(sizeof(struct framephy_struct));
-
       newfst->fpn = iter;
       newfst->fp_next = NULL;
       newfst->owner = NULL;

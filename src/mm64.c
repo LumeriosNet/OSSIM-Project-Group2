@@ -165,7 +165,7 @@ int pte_set_swap(struct pcb_t *caller, addr_t pgn, int swptyp, addr_t swpoff)
   struct krnl_t *krnl = caller->krnl;
 
   addr_t *pte;
-#ifdef MM64
+#ifdef MM64	
   pte = pt_walk(caller->mm, pgn, 1);
 #else
   pte = &caller->mm->pgd[pgn];
@@ -193,7 +193,7 @@ int pte_set_fpn(struct mm_struct *mm, addr_t pgn, addr_t fpn, struct pcb_t *call
 {
   addr_t *pte = NULL;
 
-#ifdef MM64
+#ifdef MM64	
   pte = pt_walk(mm, pgn, 1);
 #else
   pte = &mm->pgd[pgn];
@@ -220,7 +220,7 @@ addr_t pte_get_entry(struct mm_struct *mm, addr_t pgn, struct pcb_t *caller)
 {
   addr_t *pte = NULL;
 
-#ifdef MM64
+#ifdef MM64	
   pte = pt_walk(mm, pgn, 0);
 #else	
   pte = &mm->pgd[pgn];
@@ -240,7 +240,7 @@ addr_t pte_get_entry(struct mm_struct *mm, addr_t pgn, struct pcb_t *caller)
 int pte_set_entry(struct mm_struct *mm, addr_t pgn, uint64_t pte_val, struct pcb_t *caller)
 {
   addr_t *pte = NULL;
-#ifdef MM64
+#ifdef MM64	
   pte = pt_walk(mm, pgn, 1);
 #else	
   pte = &mm->pgd[pgn];
@@ -251,7 +251,7 @@ int pte_set_entry(struct mm_struct *mm, addr_t pgn, uint64_t pte_val, struct pcb
 
   *pte = pte_val;
 
-  return 0;
+	return 0;
 }
 
 /*

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <pthread.h>
+
 /*get_vma_by_num - get vm area by numID
  *@mm: memory region
  *@vmaid: ID vm area to alloc memory region
@@ -144,7 +145,7 @@ int inc_vma_limit(struct pcb_t *caller, int vmaid, addr_t inc_sz)
   /* 
    * TODO Validate overlap of obtained region 
    *if (validate_overlap_vm_area(caller, vmaid, area->rg_start, area->rg_end) < 0)
-   *   return -1;  //Overlap and failed allocation
+   *   return -1;  //Overlap and failed allocation 
    */
 
   /* TODO: Obtain the new vm area based on vmaid */
