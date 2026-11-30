@@ -212,7 +212,16 @@ for translation; it has no separate segmentation step.
 
 \subsection{Question 5 (p. 18 - N-Level Hierarchical Paging — P4)}
 What are the benefits of extending hierarchical paging to N level?
-\par\noindent\textit{[TODO: Answer here]}
+
+In an OS, the virtual memory is managed through a paging system. Each address in reality is decomposed between the page address, and the address inside this page. The page address has to be translated to map to the corresponding physical allocated page. For this purpose, we use page tables.
+
+To better explicit the differences between the considered methods, we will use the values used in this project: the pages are of size $2^{12}b = 4KB$, the virtual addresses are encoded on 64 bits, from which 12 for the page offset, and $56-12=44$ for the page address. The PTE (is used to locate the page in physical memory) is stored on $2^5=32b$.
+
+In the case of the naive approach, we translate directly the page number to a physical address. This means we create in memory an array that holds a PTE for each possible page number, with a memory footprint of $2^{44} \times 2^5 =2^{49}b=64 TiB$. We might not want to allocate this much RAM memory to simply store the virtual/physical translation table.
+
+To answer this issue, we can use the N-level hierarchical paging method. The concept is to divide the page addressing in several blocks to use a tree structure. This allow us to only store the tables that have an allocated page, thus saving a lot of memory. For our project, we use a 5-level hierarchical paging, with each level address block stored on 9 bits. Thus a table can be stored on $2^9 \times 2^5b=2 Kib$. This is much lower than for the non-hierarchical method, even though, there are a lot more of these tables (at least one per level for each allocated page).
+
+In the end, the major benefit is a reduction of the memory allocated to the translation of virtual to physical page addresses. It however requires a more complex implementation and more computations to achieve the translation.
 
 \subsection{Question 6 (p. 19 - Paging vs.\ Contiguous Allocation - P2)}
 What are the advantages and disadvantages of paging and contiguous memory allocation?
