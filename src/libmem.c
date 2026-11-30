@@ -566,10 +566,12 @@ int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst, uint32_t
   addr_t vsrc = caller->mm->symrgtbl[src].rg_start + offset;
   addr_t vdst = caller->mm->symrgtbl[dst].rg_start + offset;
   int sfpn, dfpn;
+  struct mm_struct *smm = caller->mm->symrgtbl[src].mode_bit ? caller->mm : caller->krnl->mm;
+  struct mm_struct *dmm = caller->mm->symrgtbl[dst].mode_bit ? caller->mm : caller->krnl->mm;
 
   /* the DMA engine works on physical addresses */
-  if (pg_getpage(caller->mm, vsrc / PAGING_CUR_PAGESZ, &sfpn, caller) != 0 ||
-      pg_getpage(caller->mm, vdst / PAGING_CUR_PAGESZ, &dfpn, caller) != 0)
+  if (pg_getpage(smm, vsrc / PAGING_CUR_PAGESZ, &sfpn, caller) != 0 ||
+      pg_getpage(dmm, vdst / PAGING_CUR_PAGESZ, &dfpn, caller) != 0)
     return -1;
 
   regs.a1 = PAGING_ADDR_PHYS(sfpn, vsrc % PAGING_CUR_PAGESZ);
