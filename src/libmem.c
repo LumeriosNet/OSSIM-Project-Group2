@@ -32,9 +32,6 @@ static pthread_mutex_t kmm_lock = PTHREAD_MUTEX_INITIALIZER;
  */
 int enlist_vm_freerg_list(struct mm_struct *mm, struct vm_rg_struct *rg_elmt)
 {
-  if (mm == NULL || rg_elmt == NULL)
-    return -1;
-
   struct vm_area_struct *cur_vma = get_vma_by_num(mm, rg_elmt->vmaid);
 
   if (cur_vma == NULL || rg_elmt->rg_start >= rg_elmt->rg_end)
@@ -56,7 +53,7 @@ int enlist_vm_freerg_list(struct mm_struct *mm, struct vm_rg_struct *rg_elmt)
  */
 struct vm_rg_struct *get_symrg_byid(struct mm_struct *mm, int rgid)
 {
-  if (mm == NULL || rgid < 0 || rgid >= PAGING_MAX_SYMTBL_SZ)
+  if (rgid < 0 || rgid >= PAGING_MAX_SYMTBL_SZ)
     return NULL;
 
   return &mm->symrgtbl[rgid];
@@ -162,11 +159,6 @@ int __free(struct pcb_t *caller, int vmaid, int rgid)
     return -1;
   }
   struct vm_rg_struct *freerg_node = malloc(sizeof(struct vm_rg_struct));
-  if (freerg_node == NULL)
-  {
-    pthread_mutex_unlock(&mmvm_lock);
-    return -1;
-  }
 
   freerg_node->vmaid = rgnode->vmaid;
   freerg_node->rg_start = rgnode->rg_start;
@@ -398,7 +390,7 @@ int libread(
 printf("%s:%d\n",__func__,__LINE__);
   int val = __read(proc, 0, source, offset, &data);
 
-  if (val == 0 && destination != NULL)
+  if (val == 0)
     *destination = (unsigned char)data;
 #ifdef IODUMP
   /* TODO dump IO content (if needed) */
@@ -802,9 +794,6 @@ int free_pcb_memph(struct pcb_t *caller)
  */
 int find_victim_page(struct mm_struct *mm, addr_t *retpgn)
 {
-  if (mm == NULL || retpgn == NULL)
-    return -1;
-
   struct pgn_t *pg = mm->fifo_pgn;
 
   if (!pg)
@@ -836,9 +825,6 @@ int find_victim_page(struct mm_struct *mm, addr_t *retpgn)
  */
 int get_free_vmrg_area(struct pcb_t *caller, int vmaid, int size, struct vm_rg_struct *newrg)
 {
-  if (caller == NULL || caller->mm == NULL || newrg == NULL || size <= 0)
-    return -1;
-
   struct vm_area_struct *cur_vma = get_vma_by_num(caller->mm, vmaid);
   if (cur_vma == NULL)
     return -1;

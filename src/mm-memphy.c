@@ -48,7 +48,7 @@ int MEMPHY_mv_csr(struct memphy_struct *mp, addr_t offset)
  */
 int MEMPHY_seq_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
 {
-   if (mp == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL)
       return -1;
 
    if (!mp->rdmflg)
@@ -68,7 +68,7 @@ int MEMPHY_seq_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
  */
 int MEMPHY_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
 {
-   if (mp == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL)
       return -1;
 
    if (mp->rdmflg)
@@ -88,7 +88,7 @@ int MEMPHY_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
 int MEMPHY_seq_write(struct memphy_struct *mp, addr_t addr, BYTE value)
 {
 
-   if (mp == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL)
       return -1;
 
    if (!mp->rdmflg)
@@ -108,7 +108,7 @@ int MEMPHY_seq_write(struct memphy_struct *mp, addr_t addr, BYTE value)
  */
 int MEMPHY_write(struct memphy_struct *mp, addr_t addr, BYTE data)
 {
-   if (mp == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL)
       return -1;
 
    if (mp->rdmflg)
@@ -185,9 +185,6 @@ int MEMPHY_dump(struct memphy_struct *mp)
    * TODO dump memphy contnt mp->storage
    *     for tracing the memory content
    */
-   if (mp == NULL)
-      return -1;
-
    for (int addr = 0; addr < mp->maxsz; addr++)
    {
       unsigned int value = (unsigned char)mp->storage[addr];

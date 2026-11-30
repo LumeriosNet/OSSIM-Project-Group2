@@ -42,12 +42,10 @@ int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
    /* Reuse queue_lock to protect running_list */
    pthread_mutex_lock(&queue_lock);
    running_list = krnl->running_list;
-   if (running_list != NULL) {
-      for (i = 0; i < running_list->size; i++) {
-         if (running_list->proc[i] != NULL && running_list->proc[i]->pid == pid) {
-            caller = running_list->proc[i];
-            break;
-         }
+   for (i = 0; i < running_list->size; i++) {
+      if (running_list->proc[i]->pid == pid) {
+         caller = running_list->proc[i];
+         break;
       }
    }
    pthread_mutex_unlock(&queue_lock);

@@ -342,10 +342,6 @@ addr_t alloc_pages_range(struct pcb_t *caller, int req_pgnum, struct framephy_st
     if (MEMPHY_get_freefp(ram, &fpn) == 0)
     {
       newfp = (struct framephy_struct *)malloc(sizeof(*newfp));
-      if (newfp == NULL) {
-        err_code = ERR_ALLOC_UNK;
-        break;
-      }
       newfp->fpn = fpn;
       newfp->fp_next = NULL;
       newfp->owner = mm;
@@ -454,8 +450,6 @@ int __swap_cp_page(struct memphy_struct *mpsrc, addr_t srcfpn,
 int init_mm(struct mm_struct *mm, struct pcb_t *caller)
 {
   struct vm_area_struct *vma0 = malloc(sizeof(struct vm_area_struct));
-  if (vma0 == NULL)
-    return -1;
 
   // using calloc so table indices are initialized to 0
   mm->pgd = calloc(1 << (PAGING64_ADDR_PGD_HIBIT - PAGING64_ADDR_PGD_LOBIT + 1),
@@ -511,9 +505,6 @@ int enlist_vm_rg_node(struct vm_rg_struct **rglist, struct vm_rg_struct *rgnode)
 int enlist_pgn_node(struct pgn_t **plist, addr_t pgn)
 {
   struct pgn_t *pnode = malloc(sizeof(struct pgn_t));
-
-  if (pnode == NULL)
-    return -1;
 
   pnode->pgn = pgn;
   pnode->pg_next = *plist;
