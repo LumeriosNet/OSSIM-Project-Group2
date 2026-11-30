@@ -103,13 +103,49 @@
 
 \section{Scheduler \& Synchronization (P1 - Lan Châu)}
 \subsection{MLQ Scheduling Implementation}
-% TODO: Lan Châu
+The multilevel queue (MLQ) scheduler contains 140 ready queues. Each queue
+represents one priority level and contains processes with the same priority
+level. The loader adds a new process to the ready queue matching its priority.
+Each queue has an initial \texttt{slot = MAX\_PRIO - prio}.
+
+When a CPU needs a process, the scheduler scans the ready queues and selects
+the highest priority queue that still contains a process and has an available
+slot. A smaller \texttt{prio} means a higher priority. The scheduler takes the
+first process from the selected queue and decreases its slot count. If no queue
+meets the selection condition, the slot counts will be reset and the scheduler
+will scan the ready queues again for a non-empty queue.
+
+The CPU runs the selected process for up to one time slice. If the process has
+not finished when the time slice ends, it is returned to the end of its ready
+queue. The scheduler scans the ready queues again when the CPU needs another
+process.
 
 \subsection{CPU Execution Gantt Diagram}
-% TODO: Lan Châu
+The following Gantt charts show the results of running
+\texttt{sched}, \texttt{sched\_0}, and \texttt{sched\_1}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{sched-gantt.png}
+    \caption{\texttt{sched}}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{sched_0-gantt.png}
+    \caption{\texttt{sched\_0}}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{sched_1-gantt.png}
+    \caption{\texttt{sched\_1}}
+\end{figure}
 
 \subsection{Synchronization \& Shared Resources Protection}
-% TODO: Lan Châu
+The loader and CPUs share the ready queues. The loader adds processes while
+CPUs select and run them, so their accesses can overlap. The scheduler uses
+\texttt{queue\_lock} to protect queue operations.
 
 \section{Memory Management: Virtual \& Physical Memory (P2 - Hoàng Long)}
 \subsection{Virtual Memory Areas \& Regions Allocation}
@@ -195,7 +231,19 @@ When a system call executes too long time, how does the Operating system detect 
 
 \subsection{Question 3 (p. 13 - MLQ Detailed Policies — P1)}
 Considering the impactness of MLQ detailed policies, what is the benefit of each policy?
-\par\noindent\textit{[TODO: Answer here]}
+\begin{itemize}
+    \item \textbf{Ready queues and priority:} Each ready queue contains processes
+    with the same priority level, making it easier for the scheduler to select
+    processes by priority. Higher priority queues with processes and
+    available slots are selected first.
+    \item \textbf{Round-robin within a queue:} Processes in the same ready queue
+    take turns when their queue is selected. This gives each process in the same
+    queue a chance to run.
+    \item \textbf{Slot:} Each queue has an initial
+    \texttt{slot = MAX\_PRIO - prio}. This gives higher priority queues more
+    chances to be selected and also allows other queues to be selected when
+    the higher priority queues use all their slots.
+\end{itemize}
 
 \subsection{Question 4 (p. 17 - Combining Segmentation with Paging - P2)}
 What is the primary motivation for combining segmentation with paging in memory management? How does this hybrid approach address limitations inherent in using either technique alone?
@@ -247,6 +295,13 @@ allocated only when needed. A mapped address path can use five tables
 
 \subsection{Question 7 (p. 25 - Synchronization Absence — P1)}
 What happens if the synchronization is not handled in your Simple OS? Illustrate the problem of your simple OS (assignment outputs) by example if you have any in the added kernel memory operations.
-\par\noindent\textit{[TODO: Answer here]}
+The loader and CPUs share the ready queues. Without synchronization, the loader
+may add a process while a CPU selects one from the same queue. The loader and CPU
+may overwrite each other's changes, causing the queue to miss a process or have
+an incorrect size.
+
+This is a race condition because the loader and CPU can change the same queue
+at the same time. The scheduler uses \texttt{queue\_lock} so only one operation
+can change the ready queues at a time.
 
 \end{document}
