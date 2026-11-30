@@ -40,7 +40,8 @@ static int num_cpus;
 static int done = 0;
 
 /* DMA controller registers, written by sys_dma */
-pid_t dma_tid, dma_cpu_tid;
+pthread_t *dma_thread;
+pid_t dma_cpu_tid;
 int dma_busy;
 struct pcb_t *dma_caller;
 uint64_t dma_src, dma_dst, dma_size;
@@ -150,8 +151,6 @@ static void * co_processor(void *arg) {
     int sig;
     int quit = 0;
 
-    dma_tid = syscall(SYS_gettid);
-	
     sigemptyset(&set);
     sigaddset(&set, SIGUSR1);
     sigaddset(&set, SIGQUIT);
@@ -305,6 +304,7 @@ int main(int argc, char * argv[]) {
 
 	pthread_t * cpu = (pthread_t*)malloc(num_cpus * sizeof(pthread_t));
 	pthread_t * dma = (pthread_t*)malloc(sizeof(pthread_t));
+	dma_thread = dma;
 	struct cpu_args * args =
 		(struct cpu_args*)malloc(sizeof(struct cpu_args) * num_cpus);
 	pthread_t ld;
@@ -353,6 +353,9 @@ int main(int argc, char * argv[]) {
 		return 1;
 	}
 
+	/* Run co-processor */
+	pthread_create(dma, NULL, co_processor, NULL);
+
 	/* Run CPU and loader */
 #ifdef MM_PAGING
 	pthread_create(&ld, NULL, ld_routine, (void*)mm_ld_args);
@@ -364,16 +367,13 @@ int main(int argc, char * argv[]) {
 			cpu_routine, (void*)&args[i]);
 	}
 
-	/* Run co-processor */
-	pthread_create(dma, NULL, co_processor, NULL);
-
 	/* Wait for CPU and loader finishing */
 	for (i = 0; i < num_cpus; i++) {
 		pthread_join(cpu[i], NULL);
 	}
 	pthread_join(ld, NULL);
 
-	syscall(SYS_tkill, dma_tid, SIGQUIT);
+	pthread_kill(*dma, SIGQUIT);
 	pthread_join(*dma, NULL);
 	free(dma);
 
