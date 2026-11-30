@@ -72,13 +72,10 @@ struct vm_rg_struct *get_vm_area_node_at_brk(struct pcb_t *caller, int vmaid, ad
   */
   // struct vm_area_struct *cur_vma=....
   struct vm_area_struct *cur_vma = get_vma_by_num(caller->mm, vmaid);
-  if (cur_vma == NULL || alignedsz == 0 ||
-      alignedsz > (addr_t)-1 - cur_vma->sbrk)
+  if (cur_vma == NULL || alignedsz == 0)
     return NULL;
 
   newrg = malloc(sizeof(struct vm_rg_struct));
-  if (newrg == NULL)
-    return NULL;
 
   newrg->vmaid = vmaid;
   newrg->rg_start = cur_vma->sbrk;
