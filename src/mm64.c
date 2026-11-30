@@ -61,8 +61,8 @@ int init_pte(addr_t *pte,
 
 
 /*
- * get_pd_from_address - Parse address to 5 page directory level
- * @addr  : address
+ * get_pd_from_pagenum - Parse address to 5 page directory level
+ * @pgn   : pagenumer
  * @pgd   : page global directory
  * @p4d   : page level directory
  * @pud   : page upper directory
@@ -71,29 +71,21 @@ int init_pte(addr_t *pte,
  */
 int get_pd_from_address(addr_t addr, addr_t* pgd, addr_t* p4d, addr_t* pud, addr_t* pmd, addr_t* pt)
 {
-	/* Check if the adress is canonical */
-  uint64_t unused = addr >> (PAGING64_ADDR_PGD_HIBIT + 1);
-  uint64_t unused_ones = (uint64_t)(-1) >> (PAGING64_ADDR_PGD_HIBIT + 1);
-  if (unused != 0 && unused != unused_ones) {
-    printf("[ERROR %s] address passed is not under canonical form\n", __func__);
-    return 1;
-  }
-
-  /* Extract page directories */
+	/* Extract page direactories */
 	*pgd = (addr&PAGING64_ADDR_PGD_MASK)>>PAGING64_ADDR_PGD_LOBIT;
 	*p4d = (addr&PAGING64_ADDR_P4D_MASK)>>PAGING64_ADDR_P4D_LOBIT;
 	*pud = (addr&PAGING64_ADDR_PUD_MASK)>>PAGING64_ADDR_PUD_LOBIT;
 	*pmd = (addr&PAGING64_ADDR_PMD_MASK)>>PAGING64_ADDR_PMD_LOBIT;
 	*pt = (addr&PAGING64_ADDR_PT_MASK)>>PAGING64_ADDR_PT_LOBIT;
 
-	/* TODO: implement the page directories mapping */
+	/* TODO: implement the page direactories mapping */
 
 	return 0;
 }
 
 /*
  * get_pd_from_pagenum - Parse page number to 5 page directory level
- * @pgn   : page number
+ * @pgn   : pagenumer
  * @pgd   : page global directory
  * @p4d   : page level directory
  * @pud   : page upper directory

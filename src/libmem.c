@@ -96,7 +96,7 @@ int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *allo
     return 0;
   }
 
-  /*Attempt to increase limit to get space */
+  /*Attempt to increate limit to get space */
   addr_t old_sbrk = cur_vma->sbrk;
 
   struct sc_regs regs = {0};
@@ -224,7 +224,7 @@ printf("%s:%d\n",__func__,__LINE__);
   print_pgtbl(proc, 0, -1); // print max TBL
 #endif
 #endif
-  return 0;
+  return 0;//val;
 }
 
 /*pg_getpage - get the page in ram
@@ -582,25 +582,6 @@ int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst, uint32_t
 
 int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t destination, uint32_t offset, uint32_t size)
 {
-  if (source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
-  {
-    return -1;
-  }
-
-  struct vm_rg_struct *src_rg = get_symrg_byid(caller->mm, (int)source);
-  struct vm_rg_struct *dst_rg = get_symrg_byid(caller->mm, (int)destination);
-
-  if (src_rg == NULL || dst_rg == NULL ||
-      src_rg->rg_start >= src_rg->rg_end ||
-      dst_rg->rg_start >= dst_rg->rg_end ||
-      src_rg->mode_bit != 1 ||
-      dst_rg->mode_bit != 0 ||
-      (addr_t)offset + (addr_t)size > src_rg->rg_end - src_rg->rg_start ||
-      (addr_t)offset + (addr_t)size > dst_rg->rg_end - dst_rg->rg_start)
-  {
-    return -1;
-  }
-
   for (uint32_t i = 0; i < size; i++)
   {
     BYTE data = 0;
@@ -619,25 +600,6 @@ int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t desti
 
 int libkmem_copy_to_user(struct pcb_t *caller, uint32_t source, uint32_t destination, uint32_t offset, uint32_t size)
 {
-  if (source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
-  {
-    return -1;
-  }
-
-  struct vm_rg_struct *src_rg = get_symrg_byid(caller->mm, (int)source);
-  struct vm_rg_struct *dst_rg = get_symrg_byid(caller->mm, (int)destination);
-
-  if (src_rg == NULL || dst_rg == NULL ||
-      src_rg->rg_start >= src_rg->rg_end ||
-      dst_rg->rg_start >= dst_rg->rg_end ||
-      src_rg->mode_bit != 0 ||
-      dst_rg->mode_bit != 1 ||
-      (addr_t)offset + (addr_t)size > src_rg->rg_end - src_rg->rg_start ||
-      (addr_t)offset + (addr_t)size > dst_rg->rg_end - dst_rg->rg_start)
-  {
-    return -1;
-  }
-
   for (uint32_t i = 0; i < size; i++)
   {
     BYTE data = 0;
@@ -801,7 +763,7 @@ int find_victim_page(struct mm_struct *mm, addr_t *retpgn)
     return -1;
   }
   struct pgn_t *prev = NULL;
-  while (pg->pg_next != NULL)
+  while (pg->pg_next)
   {
     prev = pg;
     pg = pg->pg_next;
@@ -834,7 +796,7 @@ int get_free_vmrg_area(struct pcb_t *caller, int vmaid, int size, struct vm_rg_s
   if (rgit == NULL)
     return -1;
 
-  /* Probe uninitialized newrg */
+  /* Probe unintialized newrg */
   newrg->rg_start = newrg->rg_end = -1;
 
   /* Traverse on list of free vm region to find a fit space */
