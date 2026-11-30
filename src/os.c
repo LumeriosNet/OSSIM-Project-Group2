@@ -11,6 +11,7 @@
 #include "cpu.h"
 #include "timer.h"
 #include "sched.h"
+#include "queue.h"
 #include "loader.h"
 #include "mm.h"
 #include "dma.h"
@@ -30,6 +31,8 @@
 #include "dpi_rtl.h"
 
 int free_pcb_memph(struct pcb_t *caller);
+extern pthread_mutex_t queue_lock;
+
 static int time_slot;
 static int num_cpus;
 static int done = 0;
@@ -104,6 +107,9 @@ static void * cpu_routine(void * args) {
 			/* The porcess has finish it job */
 			printf("\tCPU %d: Processed %2d has finished\n",
 				id ,proc->pid);
+			pthread_mutex_lock(&queue_lock);
+			purgequeue(proc->krnl->running_list, proc);
+			pthread_mutex_unlock(&queue_lock);
 			free_pcb_memph(proc);
 			free(proc);
 			proc = get_proc();
