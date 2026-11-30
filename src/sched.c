@@ -58,32 +58,30 @@ void init_scheduler(void) {
  */
 struct pcb_t * get_mlq_proc(void) {
 	struct pcb_t * proc = NULL;
-	struct queue_t * q;
-	int prio;
 
 	pthread_mutex_lock(&queue_lock);
-	for (prio = 0, q = mlq_ready_queue; prio < MAX_PRIO; prio++, q++){
-		if (!empty(q) && slot[prio] > 0){
-			break;
-		}
-	}
-
-	if (prio == MAX_PRIO){
-		for (prio = 0; prio < MAX_PRIO; prio++){
-			slot[prio] = MAX_PRIO - prio;
-		}
-		for (prio = 0, q = mlq_ready_queue; prio < MAX_PRIO; prio++, q++){
-			if (!empty(q)){
+	for (int round = 0; round < 2 && proc == NULL; round++) {
+		int has_process = 0;
+		for (int prio = 0; prio < MAX_PRIO; prio++) {
+			if (empty(&mlq_ready_queue[prio]))
+				continue;
+			has_process = 1;
+			if (slot[prio] > 0) {
+				proc = dequeue(&mlq_ready_queue[prio]);
+				slot[prio]--;
 				break;
 			}
 		}
+
+		if (proc != NULL || !has_process)
+			break;
+
+		for (int prio = 0; prio < MAX_PRIO; prio++)
+			slot[prio] = MAX_PRIO - prio;
 	}
 
-	if (prio < MAX_PRIO){
-		proc = dequeue(q);
-		slot[prio]--;
+	if (proc != NULL)
 		enqueue(&running_list, proc);
-	}
 	pthread_mutex_unlock(&queue_lock);
 	return proc;	
 }
@@ -164,3 +162,5 @@ void add_proc(struct pcb_t * proc) {
 	pthread_mutex_unlock(&queue_lock);	
 }
 #endif
+
+
