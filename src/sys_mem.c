@@ -32,6 +32,7 @@ int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
    struct pcb_t *caller = NULL;
    struct queue_t *running_list;
    int i;
+   int ret = 0;
 
    if (krnl == NULL || regs == NULL)
       return -1;
@@ -74,10 +75,10 @@ int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
 			vmap_pgd_memset(caller, regs->a2, regs->a3);
             break;
    case SYSMEM_INC_OP:
-            inc_vma_limit(caller, regs->a2, regs->a3);
+            ret = inc_vma_limit(caller, regs->a2, regs->a3);
             break;
    case SYSMEM_SWP_OP:
-            __mm_swap_page(caller, regs->a2, regs->a3);
+            ret = __mm_swap_page(caller, regs->a2, regs->a3);
             break;
    case SYSMEM_IO_READ:
             MEMPHY_read(krnl->mram, regs->a2, &value);
@@ -91,5 +92,5 @@ int __sys_memmap(struct krnl_t *krnl, uint32_t pid, struct sc_regs* regs)
             break;
    }
    
-   return 0;
+   return ret;
 }

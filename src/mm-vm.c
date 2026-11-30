@@ -19,7 +19,6 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <pthread.h>
-#include <limits.h>
 /*get_vma_by_num - get vm area by numID
  *@mm: memory region
  *@vmaid: ID vm area to alloc memory region
@@ -73,13 +72,10 @@ struct vm_rg_struct *get_vm_area_node_at_brk(struct pcb_t *caller, int vmaid, ad
   */
   // struct vm_area_struct *cur_vma=....
   struct vm_area_struct *cur_vma = get_vma_by_num(caller->mm, vmaid);
-  if (cur_vma == NULL || alignedsz == 0 ||
-      alignedsz > (addr_t)-1 - cur_vma->sbrk)
+  if (cur_vma == NULL || alignedsz == 0)
     return NULL;
 
   newrg = malloc(sizeof(struct vm_rg_struct));
-  if (newrg == NULL)
-    return NULL;
 
   newrg->vmaid = vmaid;
   newrg->rg_start = cur_vma->sbrk;
@@ -153,22 +149,17 @@ int inc_vma_limit(struct pcb_t *caller, int vmaid, addr_t inc_sz)
 
   /* TODO: Obtain the new vm area based on vmaid */
   struct vm_area_struct *cur_vma = get_vma_by_num(caller->mm, vmaid);
-  if (cur_vma == NULL || inc_sz == 0 ||
-      inc_sz > (addr_t)-1 - cur_vma->sbrk)
+  if (cur_vma == NULL || inc_sz == 0)
     return -1;
 
   addr_t new_sbrk = cur_vma->sbrk + inc_sz;
   if (new_sbrk > cur_vma->vm_end)
   {
-    const addr_t pagesz = PAGING64_PAGESZ;
-    if (new_sbrk > (addr_t)-1 - (pagesz - 1) ||
-        cur_vma->vm_end % pagesz != 0)
-      return -1;
+    const addr_t pagesz = PAGING_CUR_PAGESZ;
 
-    addr_t new_end = PAGING64_PAGE_ALIGNSZ(new_sbrk);
+    addr_t new_end = DIV_ROUND_UP(new_sbrk, pagesz) * pagesz;
     addr_t incpgnum = (new_end - cur_vma->vm_end) / pagesz;
-    if (incpgnum > INT_MAX ||
-        validate_overlap_vm_area(caller, vmaid, cur_vma->vm_start, new_end) != 0)
+    if (validate_overlap_vm_area(caller, vmaid, cur_vma->vm_start, new_end) != 0)
       return -1;
 
     struct vm_rg_struct *area =

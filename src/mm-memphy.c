@@ -19,7 +19,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
 
 /*
  *  MEMPHY_mv_csr - move MEMPHY cursor
@@ -49,7 +48,7 @@ int MEMPHY_mv_csr(struct memphy_struct *mp, addr_t offset)
  */
 int MEMPHY_seq_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
 {
-   if (mp == NULL || value == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL || addr >= (addr_t)mp->maxsz)
       return -1;
 
    if (!mp->rdmflg)
@@ -69,7 +68,7 @@ int MEMPHY_seq_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
  */
 int MEMPHY_read(struct memphy_struct *mp, addr_t addr, BYTE *value)
 {
-   if (mp == NULL || value == NULL || addr >= (addr_t)mp->maxsz)
+   if (mp == NULL || addr >= (addr_t)mp->maxsz)
       return -1;
 
    if (mp->rdmflg)
@@ -136,8 +135,6 @@ int MEMPHY_format(struct memphy_struct *mp, int pagesz)
 
    /* Init head of free framephy list */
    fst = malloc(sizeof(struct framephy_struct));
-   if (fst == NULL)
-      return -1;
 
    fst->fpn = iter;
    fst->fp_next = NULL;
@@ -148,8 +145,6 @@ int MEMPHY_format(struct memphy_struct *mp, int pagesz)
    for (iter = 1; iter < numfp; iter++)
    {
       newfst = malloc(sizeof(struct framephy_struct));
-      if (newfst == NULL)
-         return -1;
 
       newfst->fpn = iter;
       newfst->fp_next = NULL;

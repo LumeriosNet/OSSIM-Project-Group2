@@ -29,6 +29,7 @@
 #include "sysbus.h"
 #include "dpi_rtl.h"
 
+int free_pcb_memph(struct pcb_t *caller);
 static int time_slot;
 static int num_cpus;
 static int done = 0;
@@ -103,6 +104,7 @@ static void * cpu_routine(void * args) {
 			/* The porcess has finish it job */
 			printf("\tCPU %d: Processed %2d has finished\n",
 				id ,proc->pid);
+			free_pcb_memph(proc);
 			free(proc);
 			proc = get_proc();
 			time_left = 0;

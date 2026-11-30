@@ -28,17 +28,6 @@ extern void submit_dma_request(struct pcb_t *caller, uint64_t src, uint64_t dst,
 static pthread_mutex_t mmvm_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t kmm_lock = PTHREAD_MUTEX_INITIALIZER;
 
-#ifdef MM64
-#define PAGING_CUR_PAGESZ PAGING64_PAGESZ
-#else
-#define PAGING_CUR_PAGESZ PAGING_PAGESZ
-#endif
-
-#ifdef PAGING_ADDR_PHYS
-#undef PAGING_ADDR_PHYS
-#endif
-#define PAGING_ADDR_PHYS(fpn, off) (((addr_t)(fpn) * PAGING_CUR_PAGESZ) + (off))
-
 /*enlist_vm_freerg_list - add new rg to freerg_list
  *@mm: memory region
  *@rg_elmt: new region
@@ -265,114 +254,50 @@ printf("%s:%d\n",__func__,__LINE__);
  */
 int pg_getpage(struct mm_struct *mm, int pgn, int *fpn, struct pcb_t *caller)
 {
-  if (caller == NULL || caller->krnl == NULL || caller->mm == NULL || fpn == NULL)
-    return -1;
-
-  uint64_t pte = pte_get_entry(caller->mm, pgn, caller);
+  uint64_t pte = pte_get_entry(mm, pgn, caller);
 
   if (!PAGING_PAGE_PRESENT(pte))
   { /* Page is not online, make it actively living */
-    if ((pte & PAGING_PTE_SWAPPED_MASK) == 0)
+    addr_t vicpgn;
+    addr_t vicfpn, swpfpn;
+    addr_t tgtfpn = PAGING_SWP(pte);
+    struct sc_regs regs;
+
+    if (!(pte & PAGING_PTE_SWAPPED_MASK))
       return -1;
 
-    struct memphy_struct *ram = caller->krnl->mram;
-    struct memphy_struct *swp = caller->krnl->active_mswp;
-    int swptyp = GETVAL(pte, PAGING_PTE_SWPTYP_MASK, PAGING_PTE_SWPTYP_LOBIT);
-    addr_t swpfpn = PAGING_SWP(pte);
-
-    if (swptyp != (int)caller->krnl->active_mswp_id)
-      return -1;
-    if (swpfpn >= (addr_t)swp->maxsz / PAGING_CUR_PAGESZ)
-      return -1;
-    addr_t vicfpn;
-    struct pgn_t *pg;
-    int ret = MEMPHY_get_freefp(ram, &vicfpn);
-    if (ret == 0)
-    {
-      pg = malloc(sizeof(*pg));
-      if (pg == NULL)
-      {
-        MEMPHY_put_freefp(ram, vicfpn);
-        return -1;
-      }
-
-      ret = __swap_cp_page(swp, swpfpn, ram, vicfpn);
-      if (ret != 0)
-      {
-        free(pg);
-        MEMPHY_put_freefp(ram, vicfpn);
-        return -1;
-      }
-      MEMPHY_put_freefp(swp, swpfpn);
-    }
-    else
+    if (MEMPHY_get_freefp(caller->krnl->mram, &vicfpn) != 0)
     {
       /* Find victim page */
-      pg = caller->mm->fifo_pgn;
-      if (pg == NULL)
+      if (find_victim_page(mm, &vicpgn) == -1)
+        return -1;
+      vicfpn = PAGING_FPN(pte_get_entry(mm, vicpgn, caller));
+
+      /* Get free frame in MEMSWP */
+      if (MEMPHY_get_freefp(caller->krnl->active_mswp, &swpfpn) == -1)
         return -1;
 
-      struct pgn_t *prev = NULL;
-      while (pg->pg_next != NULL)
-      {
-        prev = pg;
-        pg = pg->pg_next;
-      }
-
-      addr_t vicpgn = pg->pgn;
-      addr_t vicpte = pte_get_entry(caller->mm, vicpgn, caller);
-      if (!PAGING_PAGE_PRESENT(vicpte))
-        return -1;
-
-      vicfpn = PAGING_FPN(vicpte);
-      if (vicfpn >= (addr_t)ram->maxsz / PAGING_CUR_PAGESZ)
-        return -1;
-
-      /* Buffer swap page before reuse */
-      BYTE saved_data[PAGING_CUR_PAGESZ];
-      struct memphy_struct saved = {
-        .storage = saved_data,
-        .maxsz = PAGING_CUR_PAGESZ,
-        .rdmflg = 1
-      };
-
-      ret = __swap_cp_page(swp, swpfpn, &saved, 0);
-      if (ret != 0)
-        return -1;
-
-      /* Copy victim frame to swap */
-      struct sc_regs regs = {0};
+      /* copy victim frame to swap: SWP(vicfpn <--> swpfpn) */
       regs.a1 = SYSMEM_SWP_OP;
       regs.a2 = vicfpn;
       regs.a3 = swpfpn;
-
-      ret = _syscall(caller->krnl, caller->pid, 17, &regs);
-      if (ret != 0)
-        return -1;
-
-      __swap_cp_page(&saved, 0, ram, vicfpn);
+      _syscall(caller->krnl, caller->pid, 17, &regs);
 
       /* Update page table */
-      pte_set_swap(caller, vicpgn, swptyp, swpfpn);
-
-      if (prev == NULL)
-        caller->mm->fifo_pgn = NULL;
-      else
-        prev->pg_next = NULL;
+      pte_set_swap(caller, vicpgn, caller->krnl->active_mswp_id, swpfpn);
     }
 
+    /* bring the target page back from swap */
+    __swap_cp_page(caller->krnl->active_mswp, tgtfpn, caller->krnl->mram, vicfpn);
+    MEMPHY_put_freefp(caller->krnl->active_mswp, tgtfpn);
+
     /* Update its online status of the target page */
-    pte_set_fpn(caller->mm, pgn, vicfpn, caller);
+    pte_set_fpn(mm, pgn, vicfpn, caller);
 
-    pg->pgn = pgn;
-    pg->pg_next = caller->mm->fifo_pgn;
-    caller->mm->fifo_pgn = pg;
-
-    *fpn = (int)vicfpn;
-    return 0;
+    enlist_pgn_node(&mm->fifo_pgn, pgn);
   }
 
-  *fpn = PAGING_FPN(pte_get_entry(caller->mm,pgn, caller));
+  *fpn = PAGING_FPN(pte_get_entry(mm, pgn, caller));
 
   return 0;
 }
@@ -875,28 +800,43 @@ int __write_user_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, B
  */
 int free_pcb_memph(struct pcb_t *caller)
 {
-  if (caller == NULL || caller->mm == NULL || caller->krnl == NULL)
-    return -1;
-
   pthread_mutex_lock(&mmvm_lock);
-  int pagenum, fpn;
-  uint32_t pte;
+  addr_t pagenum, fpn, pte;
+  struct vm_area_struct *cur_vma = caller->mm->mmap;
 
-  for (pagenum = 0; pagenum < PAGING_MAX_PGN; pagenum++)
+  while (cur_vma != NULL)
   {
-    pte = caller->mm->pgd[pagenum];
+    addr_t first_pgn = cur_vma->vm_start / PAGING_CUR_PAGESZ;
+    addr_t last_pgn = DIV_ROUND_UP(cur_vma->vm_end, PAGING_CUR_PAGESZ);
 
-    if (PAGING_PAGE_PRESENT(pte))
+    for (pagenum = first_pgn; pagenum < last_pgn; pagenum++)
     {
-      fpn = PAGING_FPN(pte);
-      MEMPHY_put_freefp(caller->krnl->mram, fpn);
+      pte = pte_get_entry(caller->mm, pagenum, caller);
+      if (PAGING_PAGE_PRESENT(pte))
+      {
+        fpn = PAGING_FPN(pte);
+        MEMPHY_put_freefp(caller->krnl->mram, fpn);
+        pte_set_entry(caller->mm, pagenum, 0, caller);
+      }
+      else if (pte & PAGING_PTE_SWAPPED_MASK)
+      {
+        fpn = PAGING_SWP(pte);
+        MEMPHY_put_freefp(caller->krnl->active_mswp, fpn);
+        pte_set_entry(caller->mm, pagenum, 0, caller);
+      }
     }
-    else
-    {
-      fpn = PAGING_SWP(pte);
-      MEMPHY_put_freefp(caller->krnl->active_mswp, fpn);
-    }
+
+    cur_vma = cur_vma->vm_next;
   }
+
+  struct pgn_t *pg = caller->mm->fifo_pgn;
+  while (pg != NULL)
+  {
+    struct pgn_t *next = pg->pg_next;
+    free(pg);
+    pg = next;
+  }
+  caller->mm->fifo_pgn = NULL;
 
   pthread_mutex_unlock(&mmvm_lock);
   return 0;
