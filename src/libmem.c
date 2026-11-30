@@ -75,9 +75,6 @@ struct vm_rg_struct *get_symrg_byid(struct mm_struct *mm, int rgid)
  */
 int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *alloc_addr)
 {
-  if (caller == NULL || caller->mm == NULL || alloc_addr == NULL)
-    return -1;
-
   /*Allocate at the toproof */
   pthread_mutex_lock(&mmvm_lock);
   struct vm_rg_struct rgnode;
@@ -91,8 +88,7 @@ int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *allo
     return -1;
   }
 
-  if (size <= INT32_MAX &&
-      get_free_vmrg_area(caller, vmaid, (int)size, &rgnode) == 0)
+  if (get_free_vmrg_area(caller, vmaid, (int)size, &rgnode) == 0)
   {
     currg->vmaid = vmaid;
     currg->rg_start = rgnode.rg_start;
@@ -146,9 +142,6 @@ int __alloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *allo
  */
 int __free(struct pcb_t *caller, int vmaid, int rgid)
 {
-  if (caller == NULL || caller->mm == NULL)
-    return -1;
-
   pthread_mutex_lock(&mmvm_lock);
 
   if (rgid < 0 || rgid >= PAGING_MAX_SYMTBL_SZ)
@@ -359,10 +352,10 @@ int pg_setval(struct mm_struct *mm, int addr, BYTE value, struct pcb_t *caller)
   if (ret != 0)
     return -1;
 
-  uint64_t pte = pte_get_entry(caller->mm, pgn, caller);
+  uint64_t pte = pte_get_entry(mm, pgn, caller);
   pte |= PAGING_PTE_DIRTY_MASK;
 
-  ret = pte_set_entry(caller->mm, pgn, pte, caller);
+  ret = pte_set_entry(mm, pgn, pte, caller);
   if (ret != 0)
     return -1;
 
@@ -379,9 +372,6 @@ int pg_setval(struct mm_struct *mm, int addr, BYTE value, struct pcb_t *caller)
  */
 int __read(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE *data)
 {
-  if (caller == NULL || caller->mm == NULL || data == NULL)
-    return -1;
-
   pthread_mutex_lock(&mmvm_lock);
   struct vm_rg_struct *currg = get_symrg_byid(caller->mm, rgid);
 
@@ -433,9 +423,6 @@ printf("%s:%d\n",__func__,__LINE__);
  */
 int __write(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE value)
 {
-  if (caller == NULL || caller->mm == NULL)
-    return -1;
-
   pthread_mutex_lock(&mmvm_lock);
   struct vm_rg_struct *currg = get_symrg_byid(caller->mm, rgid);
 
@@ -488,7 +475,7 @@ int libwrite(
 int libkmem_malloc(struct pcb_t * caller, uint32_t size, uint32_t reg_index)
 {
   addr_t addr;
-  if (caller == NULL || size == 0 || reg_index >= 10 || reg_index >= PAGING_MAX_SYMTBL_SZ)
+  if (size == 0 || reg_index >= PAGING_MAX_SYMTBL_SZ)
   {
     return -1;
   }
@@ -512,9 +499,7 @@ int libkmem_malloc(struct pcb_t * caller, uint32_t size, uint32_t reg_index)
  */
 addr_t __kmalloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t *alloc_addr)
 {
-  if (caller == NULL || alloc_addr == NULL || size == 0 ||
-      rgid < 0 || rgid >= PAGING_MAX_SYMTBL_SZ ||
-      caller->krnl == NULL || caller->mm == NULL || caller->krnl->mm == NULL)
+  if (rgid < 0 || rgid >= PAGING_MAX_SYMTBL_SZ)
   {
     return -1;
   }
@@ -536,36 +521,28 @@ addr_t __kmalloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t 
     incpgnum = 1;
   }
 
-  static addr_t kmem_sbrk = 0;
   struct vm_area_struct *krnl_vma = get_vma_by_num(krnl->mm, vmaid);
-  addr_t old_sbrk = (krnl_vma != NULL) ? krnl_vma->sbrk : kmem_sbrk;
+  addr_t old_sbrk = krnl_vma->sbrk;
   addr_t aligned_sz = (addr_t)incpgnum * pagesz;
   addr_t start_pgn = old_sbrk / pagesz;
 
-  /* Map contiguous kernel frames via 5-level-safe pte_set_fpn */
   for (int i = 0; i < incpgnum; i++)
   {
     addr_t pgn = start_pgn + i;
-    addr_t fpn = pgn;
+    addr_t fpn;
 
-    if (krnl->mram != NULL && krnl->mram->free_fp_list != NULL)
+    if (MEMPHY_get_freefp(krnl->mram, &fpn) != 0)
     {
-      if (MEMPHY_get_freefp(krnl->mram, &fpn) != 0)
-      {
-        fpn = pgn;
-      }
+      pthread_mutex_unlock(&kmm_lock);
+      return -1;
     }
 
     pte_set_fpn(krnl->mm, pgn, fpn, caller);
     enlist_pgn_node(&krnl->mm->fifo_pgn, pgn);
   }
 
-  if (krnl_vma != NULL)
-  {
-    krnl_vma->sbrk = old_sbrk + aligned_sz;
-    krnl_vma->vm_end = krnl_vma->sbrk;
-  }
-  kmem_sbrk = old_sbrk + aligned_sz;
+  krnl_vma->sbrk = old_sbrk + aligned_sz;
+  krnl_vma->vm_end = krnl_vma->sbrk;
 
   currg->vmaid = vmaid;
   currg->rg_start = old_sbrk;
@@ -622,8 +599,7 @@ int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst, uint32_t
 
 int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t destination, uint32_t offset, uint32_t size)
 {
-  if (caller == NULL || caller->mm == NULL ||
-      source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
+  if (source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
   {
     return -1;
   }
@@ -631,7 +607,6 @@ int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t desti
   struct vm_rg_struct *src_rg = get_symrg_byid(caller->mm, (int)source);
   struct vm_rg_struct *dst_rg = get_symrg_byid(caller->mm, (int)destination);
 
-  /* Overflow-safe range & mode_bit check */
   if (src_rg == NULL || dst_rg == NULL ||
       src_rg->rg_start >= src_rg->rg_end ||
       dst_rg->rg_start >= dst_rg->rg_end ||
@@ -661,8 +636,7 @@ int libkmem_copy_from_user(struct pcb_t *caller, uint32_t source, uint32_t desti
 
 int libkmem_copy_to_user(struct pcb_t *caller, uint32_t source, uint32_t destination, uint32_t offset, uint32_t size)
 {
-  if (caller == NULL || caller->mm == NULL ||
-      source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
+  if (source >= PAGING_MAX_SYMTBL_SZ || destination >= PAGING_MAX_SYMTBL_SZ)
   {
     return -1;
   }
@@ -670,7 +644,6 @@ int libkmem_copy_to_user(struct pcb_t *caller, uint32_t source, uint32_t destina
   struct vm_rg_struct *src_rg = get_symrg_byid(caller->mm, (int)source);
   struct vm_rg_struct *dst_rg = get_symrg_byid(caller->mm, (int)destination);
 
-  /* Overflow-safe range & mode_bit check */
   if (src_rg == NULL || dst_rg == NULL ||
       src_rg->rg_start >= src_rg->rg_end ||
       dst_rg->rg_start >= dst_rg->rg_end ||
@@ -708,12 +681,6 @@ int libkmem_copy_to_user(struct pcb_t *caller, uint32_t source, uint32_t destina
  */
 int __read_kernel_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE *data)
 {
-  if (caller == NULL || caller->krnl == NULL || caller->mm == NULL ||
-      caller->krnl->mm == NULL || data == NULL)
-  {
-    return -1;
-  }
-
   pthread_mutex_lock(&kmm_lock);
   struct krnl_t *krnl = caller->krnl;
   struct vm_rg_struct *currg = get_symrg_byid(caller->mm, rgid);
@@ -742,12 +709,6 @@ int __read_kernel_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, 
  */
 int __write_kernel_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, BYTE value)
 {
-  if (caller == NULL || caller->krnl == NULL || caller->mm == NULL ||
-      caller->krnl->mm == NULL)
-  {
-    return -1;
-  }
-
   pthread_mutex_lock(&kmm_lock);
   struct krnl_t *krnl = caller->krnl;
   struct vm_rg_struct *currg = get_symrg_byid(caller->mm, rgid);
