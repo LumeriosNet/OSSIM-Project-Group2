@@ -107,6 +107,9 @@ int get_pd_from_pagenum(addr_t pgn, addr_t* pgd, addr_t* p4d, addr_t* pud, addr_
                          pgd,p4d,pud,pmd,pt);
 }
 
+static unsigned long mem_access; /* page table entries read by pt_walk */
+static unsigned long pt_tables;  /* page tables allocated by init_mm */
+
 // get the pgn and allocate the pages when not present
 static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
 {
@@ -119,6 +122,7 @@ static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
   get_pd_from_pagenum(pgn, &pgd, &p4d, &pud, &pmd, &pt);
 
   entry = &mm->pgd[pgd];
+  mem_access++;
   if (!PAGING_PAGE_PRESENT(*entry)) {
     if (!alloc)
       return NULL;
@@ -128,6 +132,7 @@ static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
   }
 
   entry = &mm->p4d[PAGING_FPN(*entry) * sz + p4d];
+  mem_access++;
   if (!PAGING_PAGE_PRESENT(*entry)) {
     if (!alloc)
       return NULL;
@@ -136,6 +141,7 @@ static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
   }
 
   entry = &mm->pud[PAGING_FPN(*entry) * sz + pud];
+  mem_access++;
   if (!PAGING_PAGE_PRESENT(*entry)) {
     if (!alloc)
       return NULL;
@@ -144,6 +150,7 @@ static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
   }
 
   entry = &mm->pmd[PAGING_FPN(*entry) * sz + pmd];
+  mem_access++;
   if (!PAGING_PAGE_PRESENT(*entry)) {
     if (!alloc)
       return NULL;
@@ -151,6 +158,7 @@ static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
     SETBIT(*entry, PAGING_PTE_PRESENT_MASK);
   }
 
+  mem_access++;
   return &mm->pt[PAGING_FPN(*entry) * sz + pt];
 }
 
@@ -462,6 +470,7 @@ int init_mm(struct mm_struct *mm, struct pcb_t *caller)
                    sizeof(uint64_t));
   mm->pt = calloc(1 << (PAGING64_ADDR_PT_HIBIT - PAGING64_ADDR_PT_LOBIT + 1),
                   sizeof(uint64_t));
+  pt_tables += 5;
 
   // first VMA (heap/data segment)
   vma0->vm_id = 0;
@@ -581,6 +590,15 @@ int print_pgtbl(struct pcb_t *caller, addr_t start, addr_t end)
 
   printf(" PDG=%016lx P4g=%016lx PUD=%016lx PMD=%016lx\n",
          (addr_t)mm->pgd, (addr_t)mm->p4d, (addr_t)mm->pud, (addr_t)mm->pmd);
+
+  return 0;
+}
+
+int print_mm_stat(void)
+{
+  printf("Memory accesses in page table walk: %lu\n", mem_access);
+  printf("Page table storage: %lu tables, %lu bytes\n",
+         pt_tables, pt_tables * PAGING64_PAGESZ);
 
   return 0;
 }

@@ -65,4 +65,6 @@ enum mm64_error {
   ERR_ALLOC_NO_MEM = 1,
   ERR_ALLOC_UNK,
 };
+
+int print_mm_stat(void);
 #endif

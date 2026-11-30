@@ -380,6 +380,10 @@ int main(int argc, char * argv[]) {
 	/* Stop timer */
 	stop_timer();
 
+#ifdef MM64
+	print_mm_stat();
+#endif
+
 	return 0;
 
 }
