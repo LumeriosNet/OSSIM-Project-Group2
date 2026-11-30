@@ -25,6 +25,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/syscall.h>
 
 #include "sysbus.h"
 #include "dpi_rtl.h"
@@ -32,24 +34,18 @@
 static int time_slot;
 static int num_cpus;
 static int done = 0;
-static int os_done = 0;
 
-/* --- DMA Mailbox --- */
-pthread_mutex_t dma_lock = PTHREAD_MUTEX_INITIALIZER;
-int dma_pending = 0;
+/* DMA controller registers, written by sys_dma */
+pid_t dma_tid, dma_cpu_tid;
+int dma_busy;
 struct pcb_t *dma_caller;
 uint64_t dma_src, dma_dst, dma_size;
 
-void submit_dma_request(struct pcb_t *caller, uint64_t src, uint64_t dst, uint64_t size)
+/* DMA interrupt handler, runs on the CPU that issued the request */
+static void dma_irq_handler(int sig)
 {
-	pthread_mutex_lock(&dma_lock);
-	dma_caller = caller;
-	dma_src = src;
-	dma_dst = dst;
-	dma_size = size;
-	/* Async DMA mailbox flag */
-	dma_pending = 1;
-	pthread_mutex_unlock(&dma_lock);
+	(void)sig;
+	syscall(SYS_write, STDOUT_FILENO, "\tDMA interrupt: transfer done\n", 30);
 }
 
 static struct krnl_t os;
@@ -142,20 +138,30 @@ static void * cpu_routine(void * args) {
 
 static void * co_processor(void *arg) {
     (void)arg;
-    if (rtl_dma_init_simulation() != 0) {
-        printf("Cannot initialize RTL simulation\n");
-        return (void*)1;
-    }
+    sigset_t set;
+    int sig;
+    int quit = 0;
+
+    dma_tid = syscall(SYS_gettid);
 	
-    /* async co-proc loop */
-    while (!os_done || dma_pending) {
-        pthread_mutex_lock(&dma_lock);
-        if (dma_pending) {
+    sigemptyset(&set);
+    sigaddset(&set, SIGUSR1);
+    sigaddset(&set, SIGQUIT);
+
+    /* wait for a transfer request from sys_dma */
+    while (1) {
+        if (sigwait(&set, &sig) != 0)
+            continue;
+        if (sig == SIGQUIT) {
+            quit = 1;
+        } else {
             do_dma(dma_caller, dma_src, dma_dst, dma_size);
-            dma_pending = 0; /* Clear mailbox */
+            dma_busy = 0;
+            syscall(SYS_tkill, dma_cpu_tid, SIGUSR2);
         }
-        pthread_mutex_unlock(&dma_lock);
-        usleep(1000); /* Yield CPU */
+        /* finish the pending transfer before leaving */
+        if (quit && !dma_busy)
+            break;
     }
     return NULL;
 }
@@ -281,6 +287,14 @@ int main(int argc, char * argv[]) {
 	strcat(path, argv[1]);
 	read_config(path);
 
+	/* DMA signals are blocked in all threads, the co-processor waits for them */
+	sigset_t set;
+	sigemptyset(&set);
+	sigaddset(&set, SIGUSR1);
+	sigaddset(&set, SIGQUIT);
+	pthread_sigmask(SIG_BLOCK, &set, NULL);
+	signal(SIGUSR2, dma_irq_handler);
+
 	pthread_t * cpu = (pthread_t*)malloc(num_cpus * sizeof(pthread_t));
 	pthread_t * dma = (pthread_t*)malloc(sizeof(pthread_t));
 	struct cpu_args * args =
@@ -326,6 +340,11 @@ int main(int argc, char * argv[]) {
 	/* Init scheduler */
 	init_scheduler();
 
+	if (rtl_dma_init_simulation() != 0) {
+		printf("Cannot initialize RTL simulation\n");
+		return 1;
+	}
+
 	/* Run CPU and loader */
 #ifdef MM_PAGING
 	pthread_create(&ld, NULL, ld_routine, (void*)mm_ld_args);
@@ -346,7 +365,7 @@ int main(int argc, char * argv[]) {
 	}
 	pthread_join(ld, NULL);
 
-	os_done = 1;
+	syscall(SYS_tkill, dma_tid, SIGQUIT);
 	pthread_join(*dma, NULL);
 	free(dma);
 

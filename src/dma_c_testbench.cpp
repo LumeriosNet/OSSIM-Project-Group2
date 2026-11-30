@@ -38,7 +38,6 @@
 extern "C" {
 #include "common.h"
 #include "os-mm.h"
-#include "dma.h"
 }
 
 // RTL Direct Test - Drive Verilator RTL directly
@@ -55,25 +54,17 @@ int dpi_dma_copy(struct pcb_t *caller, uint64_t src_offset, uint64_t dst_offset,
     void *src = NULL;
     void *dst = NULL;
 
-    /* Direct transfer on OS physical RAM */
-    if (caller != NULL && caller->krnl != NULL && caller->krnl->mram != NULL && caller->krnl->mram->storage != NULL) {
-        struct memphy_struct *mram = caller->krnl->mram;
-        if (src_offset + length > (uint64_t)mram->maxsz || dst_offset + length > (uint64_t)mram->maxsz) {
-            printf("[DMA] ERROR: Transfer exceeds physical RAM bounds (maxsz=%d)\n", mram->maxsz);
-            return -1;
-        }
-        src = (void *)(mram->storage + src_offset);
-        dst = (void *)(mram->storage + dst_offset);
-        sysbus_set_mram(mram);
-    } else if (memory_bank_is_available()) {
-        printf("dma_testbench mode with dpi_dma_copy from memory bank\n");
+    if (memory_bank_is_available()) {
+        printf("dma_testbench modeo with dpi_dma_copy from memory bank\n");
         src = memory_bank_get_ptr(src_offset);
         dst = memory_bank_get_ptr(dst_offset);
-    }
+    } else {
+        struct krnl_t *krnl = caller->krnl;
 
-    if (src == NULL || dst == NULL) {
-        printf("[DMA] ERROR: Unresolved memory pointers (src=%p, dst=%p)\n", src, dst);
-        return -1;
+        printf("dma_testbench modeo with OS memory address\n");
+        src = krnl->mram->storage + src_offset;
+        dst = krnl->mram->storage + dst_offset;
+        sysbus_set_mram(krnl->mram);
     }
 
     printf("dpi_dma_copy: src=%llu, dst=%llu, len=%llu\n", 
@@ -109,15 +100,10 @@ int dpi_dma_copy(struct pcb_t *caller, uint64_t src_offset, uint64_t dst_offset,
            ((uint8_t*)dst)[4], ((uint8_t*)dst)[5],
            ((uint8_t*)dst)[6], ((uint8_t*)dst)[7]);
 
-    int result = 0;
-    if (dpi_rtl_dma_is_available()) {
-        printf("\nCalling RTL DMA...\n");
-        result = dpi_rtl_dma_copy(src_offset, dst_offset, length);
-    } else {
-        /* Software fallback if RTL unavailable */
-        memmove(dst, src, (size_t)length);
-        dma_done_callback();
-    }
+    printf("\nCalling RTL DMA...\n");
+    
+    // Call the RTL DMA function directly with provided parameters
+    int result = dpi_rtl_dma_copy(src_offset, dst_offset, length);
     
     printf("\nAfter copy:\n");
     printf("  src[0] = 0x%02x, src[1] = 0x%02x\n"

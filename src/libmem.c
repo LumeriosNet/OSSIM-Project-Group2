@@ -22,9 +22,6 @@
 #include <unistd.h>
 #include <pthread.h>
 
-extern void submit_dma_request(struct pcb_t *caller, uint64_t src, uint64_t dst,
-                               uint64_t size);
-
 static pthread_mutex_t mmvm_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t kmm_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -671,27 +668,21 @@ addr_t __kmalloc(struct pcb_t *caller, int vmaid, int rgid, addr_t size, addr_t 
  */
 int libmem_dma_memcpy(struct pcb_t *caller, uint32_t src, uint32_t dst, uint32_t offset, uint32_t size)
 {
-  if (caller == NULL)
+  struct sc_regs regs;
+  addr_t vsrc = caller->mm->symrgtbl[src].rg_start + offset;
+  addr_t vdst = caller->mm->symrgtbl[dst].rg_start + offset;
+  int sfpn, dfpn;
+
+  /* the DMA engine works on physical addresses */
+  if (pg_getpage(caller->mm, vsrc / PAGING_CUR_PAGESZ, &sfpn, caller) != 0 ||
+      pg_getpage(caller->mm, vdst / PAGING_CUR_PAGESZ, &dfpn, caller) != 0)
     return -1;
 
-  if (size == 0)
-    return 0;
+  regs.a1 = PAGING_ADDR_PHYS(sfpn, vsrc % PAGING_CUR_PAGESZ);
+  regs.a2 = PAGING_ADDR_PHYS(dfpn, vdst % PAGING_CUR_PAGESZ);
+  regs.a3 = size;
 
-  uint64_t src_addr = (uint64_t)src + offset;
-  uint64_t dst_addr = (uint64_t)dst + offset;
-
-  /* Translate symbol to virtual addr */
-  if (caller->mm != NULL) {
-    if (src < PAGING_MAX_SYMTBL_SZ && caller->mm->symrgtbl[src].rg_start != 0) {
-      src_addr = caller->mm->symrgtbl[src].rg_start + offset;
-    }
-    if (dst < PAGING_MAX_SYMTBL_SZ && caller->mm->symrgtbl[dst].rg_start != 0) {
-      dst_addr = caller->mm->symrgtbl[dst].rg_start + offset;
-    }
-  }
-
-  submit_dma_request(caller, src_addr, dst_addr, (uint64_t)size);
-  return 0;
+  return _syscall(caller->krnl, caller->pid, 441, &regs);
 }
 
 

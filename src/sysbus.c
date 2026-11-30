@@ -125,19 +125,15 @@ extern "C" {
 int dpi_bank_read32_legacy(long long offset) {
     uint8_t data[4] = {0};
 
-    void* src = NULL;
+    void* src = memory_bank_get_ptr((size_t)offset);
 
-    /* Direct access to OS physical RAM if mapped */
-    if (s_active_mram != NULL && s_active_mram->storage != NULL) {
-        if ((size_t)offset + 4 <= (size_t)s_active_mram->maxsz)
-            src = (void*)(s_active_mram->storage + offset);
-    } else {
-        src = memory_bank_get_ptr((size_t)offset);
-    }
-
-    if (src != NULL) {
-        memcpy(&data, src, 4);
-    }
+    //printf("MEM READ RESULT: Address=%p, DPI return=%x, Readback=%x, Match=%d\n",
+    //        (void*)((size_t)offset), *(unsigned int*)data, *(unsigned int*)data, 1);
+    //fflush(stdout);
+    
+    if (s_active_mram)
+        src = s_active_mram->storage + offset;
+    memcpy(&data, src, 4);
 
     return  *((uint32_t*)data);
 }
@@ -146,19 +142,13 @@ int dpi_bank_read32_legacy(long long offset) {
  * DPI Callback: Called from RTL when DMA write access
  */
 int dpi_bank_write32_legacy(long long offset, int value) {
-    void* dst = NULL;
-
-    /* Direct access to OS physical RAM if mapped */
-    if (s_active_mram != NULL && s_active_mram->storage != NULL) {
-        if ((size_t)offset + 4 <= (size_t)s_active_mram->maxsz)
-            dst = (void*)(s_active_mram->storage + offset);
-    } else {
-        dst = memory_bank_get_ptr((size_t)offset);
-    }
-
-    if (dst != NULL) {
-        memcpy(dst,  &value, 4);
-    }
+    void* dst = memory_bank_get_ptr((size_t)offset);
+    //printf("MEM WRITE RESULT: Address=%p, Write data=%x, Write rc=0, Readback=%x, Match=1\n",
+    //        (void*)((size_t)offset), *(unsigned int*)&value, *(unsigned int*)&value);
+    if (s_active_mram)
+        dst = s_active_mram->storage + offset;
+    memcpy(dst,  &value, 4);
+    //fflush(stdout);
        
     return 0;
 }
