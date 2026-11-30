@@ -2,7 +2,7 @@
 alloc 300 0
 alloc 300 1
 write 42 0 0
-dma_memcpy 0 1 0 64
+dma_memcpy 0 1 0 16
 calc
 calc
 calc
