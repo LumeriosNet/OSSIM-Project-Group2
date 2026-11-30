@@ -108,36 +108,50 @@ int get_pd_from_pagenum(addr_t pgn, addr_t* pgd, addr_t* p4d, addr_t* pud, addr_
 }
 
 // get the pgn and allocate the pages when not present
-static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc) {
-  addr_t idx[5]; // PGD, P4D, PUD, PMD, PT
-  if (get_pd_from_pagenum(pgn, &idx[0], &idx[1], &idx[2], &idx[3], &idx[4]) !=
-      0) {
+static addr_t *pt_walk(struct mm_struct *mm, addr_t pgn, int alloc)
+{
+  addr_t pgd = 0, p4d = 0, pud = 0, pmd = 0, pt = 0;
+  addr_t sz = PAGING64_PAGESZ / sizeof(addr_t); /* entries per table */
+  addr_t *entry;
+
+  if (pgn >= PAGING64_MAX_PGN)
     return NULL;
+  get_pd_from_pagenum(pgn, &pgd, &p4d, &pud, &pmd, &pt);
+
+  entry = &mm->pgd[pgd];
+  if (!PAGING_PAGE_PRESENT(*entry)) {
+    if (!alloc)
+      return NULL;
+    /* link: number of the P4D table, in the FPN field */
+    SETVAL(*entry, 0, PAGING_PTE_FPN_MASK, PAGING_PTE_FPN_LOBIT);
+    SETBIT(*entry, PAGING_PTE_PRESENT_MASK);
   }
 
-  const int pt_entries =
-      1 << (PAGING64_ADDR_PGD_HIBIT - PAGING64_ADDR_PGD_LOBIT + 1);
-  addr_t *table = mm->pgd;
-  if (table == NULL) {
-    return NULL;
+  entry = &mm->p4d[PAGING_FPN(*entry) * sz + p4d];
+  if (!PAGING_PAGE_PRESENT(*entry)) {
+    if (!alloc)
+      return NULL;
+    SETVAL(*entry, 0, PAGING_PTE_FPN_MASK, PAGING_PTE_FPN_LOBIT);
+    SETBIT(*entry, PAGING_PTE_PRESENT_MASK);
   }
 
-  for (int i = 0; i < 4; i++) {
-    addr_t *slot = &table[idx[i]];
-    if (*slot == 0) { // table not allocated
-      if (!alloc) {
-        return NULL;
-      }
-      *slot = (addr_t)calloc(pt_entries, sizeof(addr_t));
-      if (*slot == 0) {
-        fprintf(stderr, "calloc failed");
-        return NULL;
-      }
-    }
-    table = (addr_t *)*slot;
+  entry = &mm->pud[PAGING_FPN(*entry) * sz + pud];
+  if (!PAGING_PAGE_PRESENT(*entry)) {
+    if (!alloc)
+      return NULL;
+    SETVAL(*entry, 0, PAGING_PTE_FPN_MASK, PAGING_PTE_FPN_LOBIT);
+    SETBIT(*entry, PAGING_PTE_PRESENT_MASK);
   }
 
-  return &table[idx[4]];
+  entry = &mm->pmd[PAGING_FPN(*entry) * sz + pmd];
+  if (!PAGING_PAGE_PRESENT(*entry)) {
+    if (!alloc)
+      return NULL;
+    SETVAL(*entry, 0, PAGING_PTE_FPN_MASK, PAGING_PTE_FPN_LOBIT);
+    SETBIT(*entry, PAGING_PTE_PRESENT_MASK);
+  }
+
+  return &mm->pt[PAGING_FPN(*entry) * sz + pt];
 }
 
 /*
@@ -443,18 +457,17 @@ int init_mm(struct mm_struct *mm, struct pcb_t *caller)
   if (vma0 == NULL)
     return -1;
 
+  // using calloc so table indices are initialized to 0
   mm->pgd = calloc(1 << (PAGING64_ADDR_PGD_HIBIT - PAGING64_ADDR_PGD_LOBIT + 1),
                    sizeof(uint64_t));
-  if (mm->pgd == NULL) {
-    free(vma0);
-    return -1;
-  }
-  /* Lower levels are created on demand during the walk, so these start as NULL.
-   */
-  mm->p4d = NULL;
-  mm->pud = NULL;
-  mm->pmd = NULL;
-  mm->pt = NULL;
+  mm->p4d = calloc(1 << (PAGING64_ADDR_P4D_HIBIT - PAGING64_ADDR_P4D_LOBIT + 1),
+                   sizeof(uint64_t));
+  mm->pud = calloc(1 << (PAGING64_ADDR_PUD_HIBIT - PAGING64_ADDR_PUD_LOBIT + 1),
+                   sizeof(uint64_t));
+  mm->pmd = calloc(1 << (PAGING64_ADDR_PMD_HIBIT - PAGING64_ADDR_PMD_LOBIT + 1),
+                   sizeof(uint64_t));
+  mm->pt = calloc(1 << (PAGING64_ADDR_PT_HIBIT - PAGING64_ADDR_PT_LOBIT + 1),
+                  sizeof(uint64_t));
 
   // first VMA (heap/data segment)
   vma0->vm_id = 0;
@@ -573,18 +586,10 @@ int print_list_pgn(struct pgn_t *ip)
 
 int print_pgtbl(struct pcb_t *caller, addr_t start, addr_t end)
 {
-//addr_t pgn = ...
-//addr_t pgit = ...
-//struct mm_struct *mm = ...
-  addr_t pgd=0;
-  addr_t p4d=0;
-  addr_t pud=0;
-  addr_t pmd=0;
-  addr_t pt=0;
+  struct mm_struct *mm = caller->mm;
 
-  get_pd_from_address(start, &pgd, &p4d, &pud, &pmd, &pt);
-
-  /* TODO traverse the page map and dump the page directory entries */
+  printf(" PDG=%016lx P4g=%016lx PUD=%016lx PMD=%016lx\n",
+         (addr_t)mm->pgd, (addr_t)mm->p4d, (addr_t)mm->pud, (addr_t)mm->pmd);
 
   return 0;
 }
