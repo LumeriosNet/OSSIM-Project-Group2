@@ -245,7 +245,7 @@ printf("%s:%d\n",__func__,__LINE__);
  *@caller: caller
  *
  */
-int pg_getpage(struct mm_struct *mm, int pgn, int *fpn, struct pcb_t *caller)
+int pg_getpage(struct mm_struct *mm, addr_t pgn, int *fpn, struct pcb_t *caller)
 {
   uint64_t pte = pte_get_entry(mm, pgn, caller);
 
@@ -301,13 +301,13 @@ int pg_getpage(struct mm_struct *mm, int pgn, int *fpn, struct pcb_t *caller)
  *@value: value
  *
  */
-int pg_getval(struct mm_struct *mm, int addr, BYTE *data, struct pcb_t *caller)
+int pg_getval(struct mm_struct *mm, addr_t addr, BYTE *data, struct pcb_t *caller)
 {
   addr_t pgn = addr / PAGING_CUR_PAGESZ;
   addr_t off = addr % PAGING_CUR_PAGESZ;
   int fpn;
 
-  if (pg_getpage(mm, (int)pgn, &fpn, caller) != 0)
+  if (pg_getpage(mm, pgn, &fpn, caller) != 0)
     return -1; /* invalid page access */
 
   addr_t phyaddr = PAGING_ADDR_PHYS(fpn, off);
@@ -331,14 +331,14 @@ int pg_getval(struct mm_struct *mm, int addr, BYTE *data, struct pcb_t *caller)
  *@value: value
  *
  */
-int pg_setval(struct mm_struct *mm, int addr, BYTE value, struct pcb_t *caller)
+int pg_setval(struct mm_struct *mm, addr_t addr, BYTE value, struct pcb_t *caller)
 {
   addr_t pgn = addr / PAGING_CUR_PAGESZ;
   addr_t off = addr % PAGING_CUR_PAGESZ;
   int fpn;
 
   /* Get the page to MEMRAM, swap from MEMSWAP if needed */
-  if (pg_getpage(mm, (int)pgn, &fpn, caller) != 0)
+  if (pg_getpage(mm, pgn, &fpn, caller) != 0)
     return -1; /* invalid page access */
 
   addr_t phyaddr = PAGING_ADDR_PHYS(fpn, off);
@@ -694,7 +694,7 @@ int __read_kernel_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset, 
     return -1;
   }
 
-  int val = pg_getval(krnl->mm, (int)(currg->rg_start + offset), data, caller);
+  int val = pg_getval(krnl->mm, currg->rg_start + offset, data, caller);
 
   pthread_mutex_unlock(&kmm_lock);
   return val;
@@ -722,7 +722,7 @@ int __write_kernel_mem(struct pcb_t *caller, int vmaid, int rgid, addr_t offset,
     return -1;
   }
 
-  int val = pg_setval(krnl->mm, (int)(currg->rg_start + offset), value, caller);
+  int val = pg_setval(krnl->mm, currg->rg_start + offset, value, caller);
 
   pthread_mutex_unlock(&kmm_lock);
   return val;
